@@ -4439,7 +4439,7 @@ const BRANCH_DEFAULTS = (function(){
     resetRetryBtn.type = 'button';
     resetRetryBtn.className = 'error-retry-btn error-retry-reset-btn';
     resetRetryBtn.textContent = '編集を全て取り消して再読み込み';
-    resetRetryBtn.title = 'トリミング・ぼかし・回転・明るさの個別設定をこの写真だけ元に戻してから、もう一度読み込み直します';
+    resetRetryBtn.title = 'トリミング・ぼかし・回転・傾き補正・明るさ・色味補正の個別設定をこの写真だけ元に戻してから、もう一度読み込み直します';
     resetRetryBtn.addEventListener('click', ()=>retryItem(item, {resetEdits:true}));
     overlay.appendChild(resetRetryBtn);
     updateStatus();
@@ -4473,6 +4473,7 @@ const BRANCH_DEFAULTS = (function(){
       item.blurRegions = [];
       item.blurStrength = 15;
       item.rotation = 0;
+      item.straightenDeg = 0;
       item.extraBoost = 1;
       item.colorBalance = 0;
       item.overrides = {bgTarget:null, headroom:null, colorMatch:null, autoCorrect:null};
