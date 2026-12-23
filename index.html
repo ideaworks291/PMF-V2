@@ -2507,7 +2507,7 @@ const BRANCH_DEFAULTS = (function(){
     </filter>
   </defs>
 </svg>
-<div id="app-version-badge" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;opacity:0.55;pointer-events:none;z-index:9999;font-family:monospace;">v2026.08.25</div>
+<div id="app-version-badge" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;opacity:0.55;pointer-events:none;z-index:9999;font-family:monospace;">v2026.12.23-csvlink</div>
 <div class="wrap">
 
   <header>
@@ -2975,7 +2975,10 @@ const BRANCH_DEFAULTS = (function(){
   // CSV連携機能一式がそのまま復活する（このフラグ以外は変更不要）。
   // 実装本体(parseCsv・fillCsvImageColumns等)は削除しておらず、単に入り口を
   // 塞いでいるだけなので、いつでも安全に元に戻せる。
-  const CSV_INTEGRATION_ENABLED = false;
+  // 2026-12-23：URLに ?csv=1 を付けて開いたときだけ有効にする（例：?store=yokohama&csv=1）。
+  // 全員に出すと、CSVを使わない拠点でもダウンロードのたびに「CSV未読み込み」の確認が出て
+  // 邪魔になるため、CSVを使う拠点だけがURLで選べるようにした。付けなければ今までと同じ。
+  const CSV_INTEGRATION_ENABLED = new URLSearchParams(window.location.search).get('csv') === '1';
   if(!CSV_INTEGRATION_ENABLED){
     const csvSection = document.getElementById('csvIntegrationSection');
     if(csvSection) csvSection.style.display = 'none';
@@ -5248,6 +5251,8 @@ const BRANCH_DEFAULTS = (function(){
       const resolved = resolveCsvColumns(header);
       if(!resolved.ok) throw new Error(resolved.message);
       loadedCsv = {header, rows: rows.slice(1), mgmtColIdx: resolved.mgmtColIdx, imageColIdxs: resolved.imageColIdxs, fileName: file.name};
+      // 画像列を書き込む前の行。ダウンロードを途中でやめて写真を入れ替えたとき、前回書いた画像名が残らないよう、毎回ここから作り直す
+      loadedCsv.originalRows = loadedCsv.rows.map(r => r.slice());
       statusEl.style.color = '';
       statusEl.textContent = `読み込み完了: ${loadedCsv.rows.length}件（${file.name}）。ダウンロード時に画像列を自動で埋めます。`;
     }catch(err){
@@ -8040,7 +8045,20 @@ const BRANCH_DEFAULTS = (function(){
 
     // ===== CSV連携：画像1〜10列を埋める（読み込まれている場合のみ） =====
     if(loadedCsv){
+      if(loadedCsv.originalRows) loadedCsv.rows = loadedCsv.originalRows.map(r => r.slice());
       const fillResult = fillCsvImageColumns(included, mgmtSuffixMap);
+      // 写真が1枚もない商品をそのまま出すと、画像なしで出品されてしまうため、番号を見せて確認する
+      const noPhoto = loadedCsv.rows
+        .filter(row => loadedCsv.imageColIdxs.every(idx => !(row[idx] || '').trim()))
+        .map(row => (row[loadedCsv.mgmtColIdx] || '').trim());
+      if(noPhoto.length){
+        const list = noPhoto.slice(0, 20).join('、') + (noPhoto.length > 20 ? ` 他${noPhoto.length-20}件` : '');
+        const proceed = await askConfirm(
+          `CSVにある次の商品の写真がありません（${noPhoto.length}件）。このまま出品すると、画像なしの出品になります。\n\n${list}\n\nこのまま続行しますか?`,
+          '続行'
+        );
+        if(!proceed){ downloadBtn.disabled = false; return; }
+      }
       if(fillResult && fillResult.unmatchedGroups.length){
         const list = fillResult.unmatchedGroups.slice(0, 20).join('、') + (fillResult.unmatchedGroups.length > 20 ? ` 他${fillResult.unmatchedGroups.length-20}件` : '');
         const proceed = await askConfirm(
@@ -8165,6 +8183,10 @@ const BRANCH_DEFAULTS = (function(){
       }
 
       clearAllItems();
+      // 自動再読み込みを切っている場合、前のCSVが残ると次のZIPに同じ商品がもう一度入り、二重出品になる
+      loadedCsv = null;
+      document.getElementById('csvInput').value = '';
+      document.getElementById('csvStatus').textContent = '';
       // clearAllItems() just hid this — show a fresh, explicit confirmation
       // now that the workspace has actually been reset for the next batch
       zipStatusEl.style.display = 'flex';
